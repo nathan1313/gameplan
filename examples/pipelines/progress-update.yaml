@@ -1,0 +1,47 @@
+# progress-update — write status back to the GitHub issue mid-plan
+#
+# Use when: you want the issue to show progress as the plan
+# runs. Without this, the issue looks unchanged until the
+# validator/coder creates a PR — by which point the operator
+# has no signal that work is in flight.
+#
+# The plan posts a comment, runs the fix, then updates labels
+# to reflect the outcome. After the run completes, the issue
+# shows a comment trail with the work-in-progress signal.
+name: progress-update
+description: |
+  Minimal progress-comments pipeline. Posts a "starting" comment,
+  runs the fix, then either labels "auto-fix-complete" or
+  "auto-fix-failed" depending on outcome. Drop into any plan
+  that does do_attempt_fix to give the human ticket a paper trail.
+
+steps:
+  - id: announce
+    step: do_post_issue_comment
+    profiles: []
+    state.post_comment_body: "🤖 Auto-fix starting. ETA ~5 min."
+
+  - id: code
+    step: do_attempt_fix
+    profiles: [example-coder]
+
+  - id: validate
+    step: do_validate_fix
+    profiles: [example-validator]
+
+  - id: label_complete
+    step: do_update_issue
+    profiles: []
+    state.update_issue_labels_add: ["auto-fix-complete"]
+    state.update_issue_labels_remove: ["auto-fix-in-progress"]
+    state.update_issue_state: "closed"
+    state.update_issue_state_reason: "completed"
+
+edges:
+  - source: announce
+    target: code
+  - source: code
+    target: validate
+  - source: validate
+    target: label_complete
+    condition: success

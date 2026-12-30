@@ -1,0 +1,35 @@
+# budget-gated-dispatch — gate a parallel sweep on per-ticket cost
+#
+# Use when: you want a `do_dispatch_batch` to be aborted if the
+# cumulative spend on the ticket exceeds your daily cap. Without
+# this, an overnight sweep can blow through budget before the
+# operator sees it.
+#
+# The check is per-ticket_id — adjust state.check_budget_ticket_id
+# if your batch tickets share a logical ticket ID (e.g. an epic).
+#
+# The runner records the budget-exceeded outcome as needs_human so
+# the run history surfaces it for review, rather than failing the
+# plan silently.
+name: budget-gated-dispatch
+description: |
+  Per-ticket cost cap with do_dispatch_batch. The plan halts with
+  needs_human if the spend exceeds $5 before all tickets are
+  processed. Adjust state.check_budget_max_usd for your budget.
+
+steps:
+  - id: gate
+    step: do_check_budget
+    profiles: []
+    # Halt before the batch if we've already overspent.
+    state.check_budget_max_usd: 5.00
+
+  - id: fanout
+    step: do_dispatch_batch
+    profiles: []
+    # ... batch_tickets set by upstream / seed ...
+
+  - id: aggregate
+    step: do_remember
+    profiles: []
+    # ... remember the dispatch results ...

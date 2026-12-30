@@ -1,0 +1,43 @@
+name: parallel-ticket-dispatch
+description: |
+  Fan out a triage plan across many tickets in parallel.
+  Each ticket gets its own run; this step aggregates the
+  per-ticket outcomes and writes them to state.dispatch_results.
+
+  Use case: 20 small bugs came in overnight; route each
+  through a quick triage plan that decides whether to
+  auto-fix, escalate, or skip. Run them in parallel rather
+  than sequentially.
+
+  Cycle edges: none.
+  Cycle-required: no (no DAG cycles needed for fan-out).
+
+steps:
+  - id: fetch_bugs
+    step: fetch_issue
+    profiles: [example-coder]
+
+  - id: dispatch_triage
+    step: do_dispatch_batch
+    profiles: []
+    # state.batch_tickets is set by a preceding step OR at run-seed
+    # time. Each tuple is (owner_repo, ticket_id).
+
+  - id: aggregate
+    step: do_remember
+    profiles: []
+    # Log the dispatch results as a note so future runs can recall.
+    # remember_key/remember_value are populated from state.dispatch_results.
+
+edges:
+  - source: fetch_bugs
+    target: dispatch_triage
+  - source: dispatch_triage
+    target: aggregate
+    condition: success
+  - source: dispatch_triage
+    target: aggregate
+    condition: failure
+  - source: dispatch_triage
+    target: aggregate
+    condition: infra-failure

@@ -1,0 +1,21 @@
+name: overlap-gate
+description: |
+  Wait for any in-flight sibling run whose file_paths intersect
+  with this plan's wait_for_overlap_globs before opening the
+  PR. Two PRs touching disjoint files won't block each other;
+  two PRs that both touch src/runner.py will serialize.
+steps:
+  - id: wait_for_overlap
+    step: do_wait_for_overlap
+    profiles: []
+    state.wait_for_overlap_project: example/project
+    state.wait_for_overlap_globs:
+      - "src/gameplan/runner.py"
+      - "src/gameplan/plan.py"
+    state.wait_for_overlap_timeout_seconds: 1800
+    state.wait_for_overlap_poll_interval_seconds: 30
+
+  - id: open_pr
+    step: do_create_pr
+    profiles: [example-coder]
+    state.title_prefix: "[fix]"

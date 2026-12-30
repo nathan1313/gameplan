@@ -1,0 +1,22 @@
+# spec-to-plan - read an OpenSpec change and route on its scenarios
+#
+# Use when: you have a spec-driven dev workflow. Read the
+# scenarios from an OpenSpec change folder, then route on the
+# parsed structure in downstream steps.
+name: spec-to-plan
+description: |
+  Single-step demo. Reads the spec for a change, parses its
+  requirements + scenarios, and halts so the operator can see
+  the read worked. Drop into a larger plan to drive routing
+  from spec structure.
+
+steps:
+  - id: read_spec
+    step: do_openspec_read
+    profiles: []
+    state.openspec_read_name: add-cross-pr-coordination
+    state.openspec_read_root: openspec
+
+  - id: confirm
+    step: do_halt
+    profiles: []

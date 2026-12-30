@@ -1,0 +1,79 @@
+# test-gated-merge — tests as a hard gate before auto-merge
+#
+# Adds do_run_tests between validator and create_pr. Tests must pass
+# for the PR to open. Catches the "validator said success but the
+# tests broke" failure mode — cheaper than fixing it post-merge.
+#
+# Compared to self-merge.yaml: one extra step (do_run_tests) that
+# gates the whole rest of the flow. Slightly slower but safer.
+
+name: test-gated-merge
+description: |
+  Use when: you want test-passing to be a precondition for both PR
+  opening and merging. Catches the failure mode where the validator
+  approved a diff that broke an existing test.
+
+  Trade-off: a flaky test suite will halt the pipeline frequently.
+  If your tests are slow or flaky, prefer self-merge.yaml.
+
+steps:
+  - id: fetch
+    step: fetch_issue
+    profiles: []
+    max_attempts: 2
+
+  - id: code
+    step: do_attempt_fix
+    profiles: [example-coder]
+    retry_on: [parse_miss, infra_failure]
+    max_attempts: 3
+    timeout: 900
+
+  - id: test
+    step: do_run_tests
+    profiles: []
+    max_attempts: 2
+    retry_on: [infra_failure]
+
+  - id: validate
+    step: do_validate_fix
+    profiles: [example-validator]
+    retry_on: [infra_failure]
+    max_attempts: 2
+    timeout: 600
+
+  - id: pr
+    step: do_create_pr
+    profiles: []
+    defer: false
+    max_attempts: 3
+    retry_on: [failed]
+
+  - id: merge
+    step: do_merge_pr
+    profiles: []
+    max_attempts: 2
+    retry_on: [infra_failure]
+
+  # Failure paths
+  - id: halt
+    step: do_halt
+    profiles: []
+
+edges:
+  - {source: fetch, target: code}
+  - {source: code, target: test}
+
+  # Tests failed → halt; coder needs to fix the regression.
+  - {source: test, target: halt, condition: failed}
+
+  # Tests passed → validator.
+  - {source: test, target: validate, condition: passed}
+
+  # Validator rejected → halt before PR opens.
+  - {source: validate, target: halt, condition: rejected}
+  - {source: validate, target: pr, condition: success}
+
+  # Ship.
+  - {source: pr, target: merge}
+  - {source: merge, target: halt, condition: conflicting}

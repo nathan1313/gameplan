@@ -1,0 +1,57 @@
+# Build / packaging
+*.egg-info/
+build/
+dist/
+*.egg
+release/
+
+# Python bytecode / caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.bak
+
+# Test / lint / typecheck caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# Node / frontend / Tauri / Rust build outputs
+node_modules/
+v2/node_modules/
+v2/dist/
+v2/src-tauri/target/
+v2/src-tauri/gen/
+
+# Gameplan runtime data
+/.gameplan/
+/.worktrees/
+/logs/
+
+# Local secrets (never committed)
+.env
+.env.*
+!.env.example
+.env.secrets
+
+# AI / coding agent caches
+.claude/
+.agents/
+.hermes/
+.gemini/
+.cursor/

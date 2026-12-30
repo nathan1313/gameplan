@@ -1,0 +1,38 @@
+# cross-repo-port — apply a fix from one repo to a sibling
+#
+# Use when: a bug landed on example/project and needs to land on
+# example/project-fork too. Extracts the diff from the run on
+# the source repo and applies it to the target repo's branch.
+#
+# The source run_id is set at run-seed time (e.g. from a label
+# or env var). The target_dir is a worktree on the sibling repo.
+name: cross-repo-port
+description: |
+  Single-ticket cross-repo porting. Pull the diff from a prior
+  run on the source repo and apply it to a fresh worktree on
+  the target repo. Run do_run_tests after to verify the port.
+
+steps:
+  - id: extract
+    step: do_extract_diff
+    profiles: []
+    state.extract_diff_source_run_id: REPLACE_AT_RUNTIME
+    state.extract_diff_base: main
+
+  - id: apply
+    step: do_apply_diff
+    profiles: []
+    state.apply_diff_strategy: apply-3way
+    state.apply_diff_target_dir: ~/dev/project-fork  # override per-run
+
+  - id: verify
+    step: do_run_tests
+    profiles: []
+
+edges:
+  - source: extract
+    target: apply
+    condition: success
+  - source: apply
+    target: verify
+    condition: success

@@ -1,0 +1,29 @@
+# store-test-artifact — persist coverage.xml for cross-run comparison
+#
+# Use when: you want to compare test coverage between runs.
+# do_run_tests produces coverage.xml → do_store_artifact
+# persists it → next run can fetch last week's coverage to
+# compute deltas.
+name: store-test-artifact
+description: |
+  Run tests, persist coverage.xml as an artifact on the run,
+  and halt. Pair with a follow-up plan that fetches and
+  compares to the previous run's coverage.
+
+steps:
+  - id: test
+    step: do_run_tests
+    profiles: []
+    # Produces coverage.xml in the worktree
+
+  - id: store
+    step: do_store_artifact
+    profiles: []
+    state.store_artifact_path: coverage.xml
+    state.store_artifact_source_path: <worktree>/coverage.xml
+    state.store_artifact_content_type: application/xml
+
+edges:
+  - source: test
+    target: store
+    condition: success

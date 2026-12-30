@@ -1,0 +1,73 @@
+name: self-healing-merge
+description: |
+  Self-healing merge loop. If `do_merge_pr` reports a merge
+  conflict (outcome="conflict"), route to `do_resolve_conflicts`
+  which resolves and pushes again. Loop up to 3 times before
+  halting.
+
+  Cycle edges:
+    do_merge_pr  --conflict-->  do_resolve_conflicts  (cycle)
+    do_resolve_conflicts  --success-->  do_merge_pr  (cycle)
+
+  Both cycle steps declare cycle_max_iterations so the runner
+  bounds the loop and surfaces "still failing after N rounds"
+  instead of running forever.
+
+steps:
+  - id: fetch
+    step: fetch_issue
+    profiles: [example-coder]
+
+  - id: attempt_fix
+    step: do_attempt_fix
+    profiles: [example-coder]
+
+  - id: validate_fix
+    step: do_validate_fix
+    profiles: [example-validator]
+
+  - id: create_pr
+    step: do_create_pr
+    profiles: [example-coder]
+
+  - id: merge_pr
+    step: do_merge_pr
+    profiles: [example-coder]
+    cycle_max_iterations: 3
+
+  - id: resolve_conflicts
+    step: do_resolve_conflicts
+    profiles: [example-coder]
+    cycle_max_iterations: 3
+
+  - id: run_tests
+    step: do_run_tests
+    profiles: [example-coder]
+
+  - id: halt_if_unresolved
+    step: do_halt
+    profiles: []
+
+edges:
+  - source: fetch
+    target: attempt_fix
+  - source: attempt_fix
+    target: validate_fix
+  - source: validate_fix
+    target: create_pr
+  - source: create_pr
+    target: merge_pr
+  - source: merge_pr
+    target: run_tests
+    condition: success
+  - source: merge_pr
+    target: resolve_conflicts
+    condition: conflict
+    cycle: true
+  - source: resolve_conflicts
+    target: merge_pr
+    condition: success
+    cycle: true
+  - source: resolve_conflicts
+    target: halt_if_unresolved
+    condition: failure

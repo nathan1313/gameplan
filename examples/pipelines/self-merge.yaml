@@ -1,0 +1,73 @@
+# self-merge — auto-merge after validator approves
+#
+# Use this when you trust your validator + coder combo enough to ship
+# without human review on every PR. The validator is your only gate.
+# If you want a tests gate first, use test-gated-merge.yaml instead.
+#
+# Adds do_merge_pr to the default flow: validator → create_pr → merge.
+# Halts on validator rejection (does not create a PR for bad code).
+#
+# Compare to: example-default.yaml (the v0.2.1 default) which halts after
+# create_pr with the PR deferred for human review.
+
+name: self-merge
+description: |
+  Use when: you trust your validator enough to merge without human
+  review. The plan halts only on validator rejection, parse_miss,
+  or merge conflicts.
+
+  Risk: validator misses a bug → it ships. Add a do_run_tests step
+  between validate and pr if you want a defense-in-depth gate.
+
+steps:
+  - id: fetch
+    step: fetch_issue
+    profiles: []
+    max_attempts: 2
+
+  - id: code
+    step: do_attempt_fix
+    profiles: [example-coder]
+    retry_on: [parse_miss, infra_failure]
+    max_attempts: 3
+    timeout: 900
+
+  - id: validate
+    step: do_validate_fix
+    profiles: [example-validator]
+    retry_on: [infra_failure]
+    max_attempts: 2
+    timeout: 600
+
+  - id: pr
+    step: do_create_pr
+    profiles: []
+    defer: false
+    max_attempts: 3
+    retry_on: [failed]
+
+  - id: merge
+    step: do_merge_pr
+    profiles: []
+    max_attempts: 2
+    retry_on: [infra_failure]
+
+  # Failure paths
+  - id: halt
+    step: do_halt
+    profiles: []
+
+edges:
+  - {source: fetch, target: code}
+  - {source: code, target: validate}
+
+  # Validator rejects → halt before PR opens.
+  - {source: validate, target: halt, condition: rejected}
+
+  # Validator approves → open PR and merge.
+  - {source: validate, target: pr, condition: success}
+  - {source: pr, target: merge}
+
+  # do_merge_pr returns "merged" or "conflicting". On conflicting,
+  # halt and let a human resolve.
+  - {source: merge, target: halt, condition: conflicting}

@@ -1,0 +1,33 @@
+# notify-on-complete — push notification when plan finishes
+#
+# Use when: you want push notifications for overnight or
+# unattended runs. Wire up ~/.gameplan/notify.yaml with your
+# channel credentials, then drop do_notify into any plan.
+#
+# notify.yaml example:
+#   telegram:
+#     bot_token_env: TELEGRAM_BOT_TOKEN
+#     chat_id_env: TELEGRAM_CHAT_ID
+name: notify-on-complete
+description: |
+  Standard wrapper that posts a notification when the plan
+  reaches this point. Pair with needs_human handling so the
+  operator gets a push whenever the plan needs attention.
+
+steps:
+  - id: do_work
+    step: do_attempt_fix
+    profiles: [example-coder]
+
+  - id: notify_done
+    step: do_notify
+    profiles: []
+    state.notify_channel: desktop   # or telegram / slack / email
+    state.notify_message: |
+      Plan complete for {{project}}#{{ticket_id}}
+    state.notify_priority: normal
+
+edges:
+  - source: do_work
+    target: notify_done
+    condition: success

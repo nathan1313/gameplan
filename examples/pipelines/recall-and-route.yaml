@@ -1,0 +1,45 @@
+# recall-and-route — recall prior runs, then route to a different step
+#
+# Use when: an operator wants the model to see prior attempts
+# on the same ticket before picking a strategy. do_recall_prior_runs
+# writes a summary list into state.recall_prior_runs; the prompt
+# template for do_jev_classify can reference it.
+#
+# Without do_recall_prior_runs the model goes in cold; with it,
+# the model can pattern-match against what worked / failed before.
+name: recall-and-route
+description: |
+  Read recent runs for the current ticket, classify the issue,
+  then dispatch to a coder. Demonstrates the recall → classify
+  → dispatch chain that's common in long-lived repos where
+  operators want to leverage history.
+
+steps:
+  - id: recall
+    step: do_recall_prior_runs
+    profiles: []
+    state.recall_ticket_id: 42
+    state.recall_limit: 5
+
+  - id: classify
+    step: do_jev_classify
+    profiles: [example-coder]
+    retry_on: [infra_failure]
+
+  - id: code
+    step: do_attempt_fix
+    profiles: [example-coder]
+    retry_on: [infra_failure]
+
+  - id: halt
+    step: do_halt
+    profiles: []
+    state.halt_reason: classification-only
+
+edges:
+  - source: recall
+    target: classify
+    condition: success
+  - source: classify
+    target: code
+    condition: success

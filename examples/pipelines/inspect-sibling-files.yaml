@@ -1,0 +1,23 @@
+name: inspect-sibling-files
+description: |
+  Read the file list of a specific run (by run_id) into
+  state.file_paths so downstream steps can route on it. The
+  classic use case is gating a merge on the file diff of a
+  sibling PR: the dispatch spawns the sibling, the
+  wait_for_related step blocks until it finishes, then this
+  step loads the sibling's file paths so the merge step can
+  decide "did my sibling touch the same files I did?".
+
+  Standalone, this pipeline just demonstrates the read path.
+steps:
+  - id: load_sibling_files
+    step: do_get_run_files
+    profiles: []
+    state.get_run_files_run_id: "REPLACE_AT_RUNTIME"
+    state.get_run_files_fallback: []
+
+  - id: log_paths
+    step: do_halt
+    profiles: []
+    # do_halt with the file count lets the operator confirm
+    # the read worked without committing to a real next step.

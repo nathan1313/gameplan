@@ -1,0 +1,96 @@
+# breaking-change-guard — Jev noul pre-merge safety check
+#
+# Before auto-merging, ask Jev: "does this PR introduce a breaking
+# API change?" If yes, escalate to a human even if tests + validator
+# approved.
+#
+# Classical noul use case: binary yes/no with calibrated confidence.
+# The default threshold is 0.5; tighten to 0.7+ if you want fewer
+# false positives at the cost of more manual reviews.
+#
+# Why a separate step from the validator: the validator approves
+# "this diff is correct." Jev is asked a different question:
+# "does this change break consumers?" — different signal, different
+# failure mode. Even when both pass, neither catches the regression
+# of a public-API rename that breaks downstream callers.
+#
+# Reads from state:
+#   jev_state       typically the diff or PR body
+#   jev_instructions "Does this PR introduce a breaking API change?"
+#   jev_question_type "noul"
+#   jev_criteria_true  "yes (public API signature or behavior changes)"
+#   jev_criteria_false "no (purely internal change)"
+#   jev_threshold    default 0.5
+
+name: breaking-change-guard
+description: |
+  Use when: you maintain a public API and want breaking changes
+  routed to a human regardless of test/validator outcomes. Cheap
+  ($0.000018/call) insurance against the kind of regression that
+  slips past both cross-model review and the test suite.
+
+steps:
+  - id: fetch
+    step: fetch_issue
+    profiles: []
+    max_attempts: 2
+
+  - id: code
+    step: do_attempt_fix
+    profiles: [example-coder]
+    retry_on: [parse_miss, infra_failure]
+    max_attempts: 3
+    timeout: 900
+
+  - id: test
+    step: do_run_tests
+    profiles: []
+    max_attempts: 2
+    retry_on: [infra_failure]
+
+  - id: validate
+    step: do_validate_fix
+    profiles: [example-validator]
+    retry_on: [infra_failure]
+    max_attempts: 2
+    timeout: 600
+
+  # Pre-merge classifier
+  - id: check_breaking
+    step: do_jev_classify
+    profiles: []
+    retry_on: [infra_failure]
+
+  - id: pr
+    step: do_create_pr
+    profiles: []
+    defer: false
+    max_attempts: 3
+    retry_on: [failed]
+
+  - id: merge
+    step: do_merge_pr
+    profiles: []
+    max_attempts: 2
+    retry_on: [infra_failure]
+
+  - id: halt
+    step: do_halt
+    profiles: []
+
+edges:
+  - {source: fetch, target: code}
+  - {source: code, target: test}
+  - {source: test, target: validate, condition: passed}
+  - {source: test, target: halt, condition: failed}
+  - {source: validate, target: check_breaking, condition: success}
+  - {source: validate, target: halt, condition: rejected}
+
+  # noul: pass = breaking, fail = not breaking.
+  # The intent: route "this is breaking" → human, "not breaking" → ship.
+  - {source: check_breaking, target: pr, condition: fail}      # not breaking
+  - {source: check_breaking, target: halt, condition: pass}    # breaking
+  - {source: check_breaking, target: halt, condition: infra-failure}
+
+  - {source: pr, target: merge}
+  - {source: merge, target: halt, condition: conflicting}

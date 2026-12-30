@@ -1,0 +1,35 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "gameplan-ui",
+  "version": "0.3.2",
+  "identifier": "com.nathan1313.gameplan-ui",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "beforeBuildCommand": "pnpm build",
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Gameplan",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "category": "DeveloperTool",
+    "shortDescription": "Modular multi-agent orchestrator GUI",
+    "longDescription": "Tauri shell for the gameplan v2 desktop UI. Operates over ~/.gameplan/{profiles,plans} YAML and the v1 SQLite run-history.",
+    "resources": {
+      "../../examples/pipelines/*.yaml": "share/gameplan/examples/pipelines/",
+      "../../examples/pipelines/README.md": "share/gameplan/examples/pipelines/README.md"
+    }
+  }
+}

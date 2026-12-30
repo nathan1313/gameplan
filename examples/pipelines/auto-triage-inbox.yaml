@@ -1,0 +1,47 @@
+# auto-triage-inbox — unattended triage loop on a label filter
+#
+# Use when: you want the plan to discover and triage new issues
+# on its own, without the operator manually feeding tickets.
+# Pairs with do_dispatch_batch to fan out triage work.
+#
+# Loop pattern (requires DAG cycles - this is a v1 single-pass):
+# 1. Poll the inbox for new issues (delta against state file)
+# 2. For each new issue, dispatch the triage plan
+# 3. After completion, mark them with 'triaged' label
+#
+# Note: a true continuous loop requires DAG cycles (added in
+# v0.3.1). This plan runs once; re-dispatch to repeat.
+name: auto-triage-inbox
+description: |
+  Single-pass auto-triage. Polls for issues labeled 'bug' but
+  not 'triaged' or 'wontfix', dispatches the triage plan on
+  each, and labels them on completion. Re-run to process new
+  issues that have arrived since the last poll.
+
+steps:
+  - id: poll
+    step: do_poll_inbox
+    profiles: []
+    state.poll_inbox_project: example/project
+    state.poll_inbox_label_include: ["bug"]
+    state.poll_inbox_label_exclude: ["triaged", "wontfix"]
+    state.poll_inbox_lookback_days: 7
+
+  - id: dispatch
+    step: do_dispatch_batch
+    profiles: []
+    # state.batch_tickets derived from poll_inbox_new_issues
+
+  - id: label_triaged
+    step: do_update_issue
+    profiles: []
+    state.update_issue_labels_add: ["triaged"]
+    state.update_issue_labels_remove: ["needs-triage"]
+
+edges:
+  - source: poll
+    target: dispatch
+    condition: success
+  - source: dispatch
+    target: label_triaged
+    condition: success

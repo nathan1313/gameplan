@@ -1,0 +1,58 @@
+# ci-gated-merge — run E2E workflow, only merge if green
+#
+# Use when: you want the validator to be the local review but
+# CI/E2E to be the merge gate. do_run_workflow triggers the
+# workflow, polls to completion, and only lets the merge
+# step run if the workflow succeeded.
+#
+# Pair with do_query_github to also poll the status of the
+# resulting PR checks, or with do_run_tests for the local
+# fast-feedback loop.
+name: ci-gated-merge
+description: |
+  Code → validate → trigger E2E workflow → wait → merge only on success.
+  The workflow gates the merge; validator + tests are local fast loops.
+
+steps:
+  - id: fetch
+    step: fetch_issue
+    profiles: []
+
+  - id: code
+    step: do_attempt_fix
+    profiles: [example-coder]
+
+  - id: validate
+    step: do_validate_fix
+    profiles: [example-validator]
+
+  - id: pr
+    step: do_create_pr
+    profiles: []
+
+  - id: e2e
+    step: do_run_workflow
+    profiles: []
+    state.run_workflow_project: example/project
+    state.run_workflow_name: e2e.yml
+    state.run_workflow_ref: <pr-branch>  # set by do_create_pr
+    state.run_workflow_timeout_seconds: 1800
+    state.run_workflow_poll_interval: 30
+
+  - id: merge
+    step: do_merge_pr
+    profiles: []
+
+edges:
+  - source: fetch
+    target: code
+  - source: code
+    target: validate
+  - source: validate
+    target: pr
+    condition: success
+  - source: pr
+    target: e2e
+  - source: e2e
+    target: merge
+    condition: success

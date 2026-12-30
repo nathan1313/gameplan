@@ -1,0 +1,123 @@
+# trust-ladder — composite pipeline stacking all Jev + test gates
+#
+# This is the "use every safety net at once" pipeline. Every gate
+# you add is one fewer class of bug that can ship:
+#
+#   1. Jev score triage    — skip trivial tickets to humans
+#   2. Coder               — produces the diff
+#   3. Tests               — hard gate (must pass to continue)
+#   4. Validator           — cross-model review (must approve)
+#   5. Jev noul breaking   — final pre-merge check (must say "not
+#                            breaking" to auto-merge)
+#   6. PR + merge          — ship it
+#
+# Halts at the first gate that fires. The DAG branches on outcomes
+# from Jev score (low/medium/high), tests (passed/failed), validator
+# (success/rejected), and Jev noul (pass/fail).
+#
+# This is what to use when you've moved past experimentation and
+# trust the pipeline enough to let it run unattended on real work.
+# It's the "I trust myself today" pipeline from the README.
+
+name: trust-ladder
+description: |
+  Use when: you want every gate stacked — risk triage, tests,
+  cross-model review, breaking-change check, and auto-merge. The
+  composite pipeline from the v0.2.2 design doc.
+
+  Slower per-ticket than the focused pipelines (more LLM calls per
+  ticket) but the lowest shipping-bug rate. Use this on the
+  long tail of "real" tickets; use the focused pipelines
+  (risk-graded, self-merge) on the trivial-fast lanes.
+
+steps:
+  - id: fetch
+    step: fetch_issue
+    profiles: []
+    max_attempts: 2
+
+  # ---- Gate 1: risk triage ----
+  - id: risk
+    step: do_jev_classify
+    profiles: []
+    retry_on: [infra_failure]
+    # Reads jev_question_type=score, jev_levels=["trivial","small","substantial"]
+
+  # ---- Gate 2: code + tests ----
+  - id: code
+    step: do_attempt_fix
+    profiles: [example-coder]
+    retry_on: [parse_miss, infra_failure]
+    max_attempts: 3
+    timeout: 900
+
+  - id: test
+    step: do_run_tests
+    profiles: []
+    max_attempts: 2
+    retry_on: [infra_failure]
+
+  # ---- Gate 3: cross-model review ----
+  - id: validate
+    step: do_validate_fix
+    profiles: [example-validator]
+    retry_on: [infra_failure]
+    max_attempts: 2
+    timeout: 600
+
+  # ---- Gate 4: breaking-change safety ----
+  - id: breaking
+    step: do_jev_classify
+    profiles: []
+    retry_on: [infra_failure]
+    # Reads jev_question_type=noul, jev_criteria_true, jev_criteria_false
+
+  # ---- Ship ----
+  - id: pr
+    step: do_create_pr
+    profiles: []
+    defer: false
+    max_attempts: 3
+    retry_on: [failed]
+
+  - id: merge
+    step: do_merge_pr
+    profiles: []
+    max_attempts: 2
+    retry_on: [infra_failure]
+
+  # ---- Failure paths ----
+  - id: revert
+    step: do_reframe
+    profiles: []
+
+  - id: halt
+    step: do_halt
+    profiles: []
+
+edges:
+  # Triage: trivial → human; small/substantial → pipeline.
+  - {source: fetch, target: risk}
+  - {source: risk, target: halt, condition: low}
+  - {source: risk, target: code, condition: medium}
+  - {source: risk, target: code, condition: high}
+
+  # Code → test.
+  - {source: code, target: test}
+
+  # Test: passed → validate; failed → revert (human re-attempts).
+  - {source: test, target: validate, condition: passed}
+  - {source: test, target: revert, condition: failed}
+
+  # Validate: success → breaking check; rejected → halt.
+  - {source: validate, target: breaking, condition: success}
+  - {source: validate, target: halt, condition: rejected}
+
+  # Breaking: noul pass=breaking→human; fail=not-breaking→ship.
+  - {source: breaking, target: pr, condition: fail}
+  - {source: breaking, target: halt, condition: pass}
+  - {source: breaking, target: halt, condition: infra-failure}
+
+  # Ship.
+  - {source: pr, target: merge}
+  - {source: merge, target: halt, condition: conflicting}

@@ -1,0 +1,39 @@
+name: serial-sibling-gate
+description: |
+  Force sequential PR processing per repo. Waits for any
+  in-flight sibling run on the same project to reach a
+  terminal status before opening the current PR. If the
+  sibling fails, this plan halts so the operator can
+  investigate before re-queuing.
+
+  Use case: when the operator runs `gameplan run` in two
+  terminals against the same repo and worries about
+  cross-PR conflicts at merge time.
+steps:
+  - id: wait_for_sibling
+    step: do_wait_for_related
+    profiles: []
+    state.wait_for_project: example/project
+    state.wait_for_timeout_seconds: 1800
+    state.wait_for_poll_interval_seconds: 30
+    state.wait_for_fail_statuses:
+      - failed
+      - infra-failure
+      - budget_exceeded
+      - cancelled
+      - timed_out
+
+  - id: open_my_pr
+    step: do_create_pr
+    profiles: [example-coder]
+    state.title_prefix: "[fix]"
+
+  - id: wait_for_merge
+    step: do_wait_for_related
+    profiles: []
+    state.wait_for_project: example/project
+    state.wait_for_include_self: true
+    state.wait_for_target_statuses:
+      - completed
+    state.wait_for_timeout_seconds: 7200
+    state.wait_for_poll_interval_seconds: 60

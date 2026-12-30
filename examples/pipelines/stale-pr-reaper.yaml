@@ -1,0 +1,47 @@
+# stale-pr-reaper — find PRs open for more than 30 days and post a reminder
+#
+# Use when: you want to keep the PR queue tidy. Finds any PR on
+# the project with the `auto-fix` label that hasn't been touched
+# in 30 days, posts a reminder comment, and labels them
+# `stale` so the next pass can close them.
+#
+# This pipeline does NOT close anything — it only flags. The
+# close path is a follow-up that picks up stale labels after
+# a grace period.
+name: stale-pr-reaper
+description: |
+  Quarterly stale-PR sweep. Lists PRs with the auto-fix label,
+  filters by updatedAt, posts a reminder to each, and applies
+  the 'stale' label. Pair with a follow-up pipeline that
+  closes after the grace period.
+
+steps:
+  - id: scan
+    step: do_query_github
+    profiles: []
+    state.query_github_type: pulls
+    state.query_github_project: example/project
+    state.query_github_filters:
+      label: auto-fix
+      state: open
+      since: 2025-01-01  # adjust window per run
+    state.query_github_limit: 100
+
+  - id: announce
+    step: do_post_issue_comment
+    profiles: []
+    # Posts "🤖 Stale-PR sweep" on every PR found.
+    # In a real plan, this would loop over scan.query_results.
+
+  - id: label_stale
+    step: do_update_issue
+    profiles: []
+    state.update_issue_labels_add: ["stale"]
+    state.update_issue_labels_remove: ["auto-fix-active"]
+
+edges:
+  - source: scan
+    target: announce
+  - source: announce
+    target: label_stale
+    condition: success

@@ -1,0 +1,36 @@
+# fetch-and-diff — fetch a stored test artifact and diff against current
+#
+# Use when: you ran `do_store_artifact` on a prior run to snapshot
+# the test output, and now you want to fetch it back and compare
+# against what the current run produced. Pairs with
+# store-test-artifact.yaml — store on the first run, fetch + diff
+# on the second.
+#
+# Demonstrates the store/fetch pair across separate runs.
+name: fetch-and-diff
+description: |
+  Pull a previously-stored test artifact from the cache, write
+  it to a tmp file in the worktree, then run tests to compare
+  current output against the stored baseline. Useful for
+  regression detection on long-running branches.
+
+steps:
+  - id: fetch
+    step: do_fetch_artifact
+    profiles: []
+    state.fetch_artifact_key: test-output-baseline
+    state.fetch_artifact_path: /tmp/baseline.txt
+
+  - id: run_current
+    step: do_run_tests
+    profiles: []
+
+  - id: halt
+    step: do_halt
+    profiles: []
+    state.halt_reason: comparison-only
+
+edges:
+  - source: fetch
+    target: run_current
+    condition: success

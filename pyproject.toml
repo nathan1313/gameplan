@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gameplan"
+version = "0.3.2"
+description = "Modular multi-agent orchestrator with swappable model profiles"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "AGPL-3.0"
+authors = [
+    { name = "Nathan Roth", email = "nathan1313@users.noreply.github.com" },
+]
+dependencies = [
+    "pydantic>=2.0",
+    "pyyaml>=6.0",
+    "gitpython>=3.1",
+    "requests>=2.31",
+    "click>=8.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+    "ruff>=0.1",
+    "mypy>=1.0",
+]
+
+[project.scripts]
+gameplan = "gameplan.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# Ship examples/pipelines/ alongside the Python package. The wheel
+# build copies it into gameplan-VERSION.dist-info/RECORD via the
+# `data` classifier, but for runtime access we install-time-copy
+# to <site-packages>/gameplan/examples/. See
+# src/gameplan/examples_loader.py for the access pattern.
+[tool.setuptools.package-data]
+"gameplan" = ["py.typed"]
+
+[tool.setuptools.data-files]
+"share/gameplan/examples/pipelines" = [
+    "examples/pipelines/*.yaml",
+    "examples/pipelines/README.md",
+]
+
+[tool.pytest.ini_options]
+addopts = "--tb=short"
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["src/gameplan"]

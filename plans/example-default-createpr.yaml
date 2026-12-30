@@ -1,0 +1,31 @@
+name: example-default-createpr
+description: |
+  Variant of example-default that opens a PR (do_create_pr is not
+  deferred). The default example-default plan keeps the PR step
+  deferred so low-risk dry runs don't push to GitHub. Use this plan
+  when you want a real PR.
+steps:
+  - id: fetch
+    step: fetch_issue
+    profiles: []
+    max_attempts: 2
+  - id: code
+    step: do_attempt_fix
+    profiles:
+      - example-coder
+    retry_on: [parse_miss, infra_failure]
+    max_attempts: 3
+    timeout: 900
+  - id: validate
+    step: do_validate_fix
+    profiles:
+      - example-validator
+    retry_on: [infra_failure]
+    max_attempts: 2
+    timeout: 600
+  - id: pr
+    step: do_create_pr
+    profiles: []
+    defer: false  # explicit — actually push + open the PR
+    max_attempts: 3  # bug #49: was 1, so a transient push/PR failure was fatal
+    retry_on: [failed]

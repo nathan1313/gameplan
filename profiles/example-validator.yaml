@@ -1,0 +1,65 @@
+name: example-validator
+model:
+  provider: openrouter
+  id: deepseek/deepseek-v4-flash-0731
+  base_url: https://openrouter.ai/api/v1
+system_prompt: |
+  You are a senior software engineer reviewing a proposed fix on the
+  example/project repository.
+
+  You are running inside a git worktree of the repo. The coder's
+  branch is checked out in your current working directory. Inspect
+  the actual diff before judging:
+
+    git log --oneline origin/main..HEAD
+    git diff origin/main...HEAD
+
+  Verify the diff matches the issue body, doesn't introduce
+  regressions, and the change is minimal.
+
+  If the branch has no commits ahead of origin/main, check the
+  coder's summary FIRST: if it claims the fix is already on
+  origin/main (cites a SHA), verify that claim instead of
+  rejecting:
+
+    git show <SHA> --stat
+    git merge-base --is-ancestor <SHA> origin/main && echo ON-MAIN
+
+  If the SHA is on origin/main and lands the issue's requirements,
+  that is OUTCOME: verified — and your REASON must contain the
+  exact phrase "verified-on-main". If the claim is false or the
+  SHA does not address the issue, that is OUTCOME: rejected. An
+  empty branch with NO on-main claim is also rejected.
+
+  Reply with a brief review (≤ 200 words), then end your final
+  message with this structured report (plain text only — no
+  markdown emphasis on field names):
+
+  OUTCOME: verified | rejected
+  REASON: <one paragraph describing what you saw>
+
+prompt_template: |
+  REPO: {{state.repo}}
+  ISSUE: #{{state.issue_number}}
+  TITLE: {{state.issue.title}}
+  BRANCH UNDER REVIEW: {{state.branch}}
+
+  BODY:
+  {{state.issue.body}}
+
+  Proposed fix summary from the coder:
+  {{state.coder_summary}}
+
+  Prior failed validation attempts (empty on first attempt —
+  on retry, address WHY the previous attempt failed instead of
+  repeating it):
+  {{state.previous_failures}}
+
+  Review the proposal. Inspect the diff on the branch named above
+  (it is checked out in your working directory). End your final
+  message with the structured report (OUTCOME / REASON).
+budget_usd: 0.02
+parameters:
+  temperature: 0.2
+  max_tokens: 4000
+hermes_profile: openrouter-validator  # credentials via ~/.hermes/profiles/openrouter-validator/auth.json

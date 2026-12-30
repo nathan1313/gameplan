@@ -1,0 +1,90 @@
+# risk-graded — Jev score triage before the coder runs
+#
+# Use this when you want trivial tickets skipped from the full pipeline.
+# Jev scores "how much work is this?" on a 0-2 scale with three bands:
+#   low    → halt, hand to a human (trivial ticket — docs typo, label fix)
+#   medium → run the full pipeline (small but real change)
+#   high   → run the full pipeline (substantial change)
+#
+# The default bands are 0.66/0.33 (equal-area thirds). Override via
+# `jev_score_high_threshold` / `jev_score_low_threshold` if your team's
+# "trivial" definition differs.
+#
+# Reads from state (set these in your run wrapper or via fetch_issue
+# prep):
+#   jev_state       the text Jev evaluates (typically fetch.issue.body)
+#   jev_instructions the human-readable question for Jev
+#
+# Cost: ~$0.000018 per ticket. Scaled across a 100-ticket queue,
+# that's 0.18 cents of triage cost.
+
+name: risk-graded
+description: |
+  Use when: you want trivial tickets (docs typos, single-line label
+  fixes) skipped from the full coder/validator/PR pipeline. Saves the
+  30-60s of validator latency on tickets that don't need it.
+
+  Cost trade: ~$0.000018 per Jev triage call vs ~$0.05 of validator
+  tokens on a trivial ticket. Break-even at any nontrivial queue size.
+
+steps:
+  - id: fetch
+    step: fetch_issue
+    profiles: []
+    max_attempts: 2
+
+  # Triage: Jev scores "is this trivial?" on a 0-2 scale.
+  # - score < 0.33 → "low" outcome → halt
+  # - 0.33 ≤ score < 0.66 → "medium" outcome → run pipeline
+  # - score >= 0.66 → "high" outcome → run pipeline (but maybe revisit
+  #   plan structure for very-high-scope tickets)
+  - id: triage
+    step: do_jev_classify
+    profiles: []
+    retry_on: [infra_failure]
+    # Defaults to "main" question_id, "jev-latest" model. The operator's
+    # plan-seeded state should set:
+    #   jev_state:       <ticket body or relevant excerpt>
+    #   jev_instructions: "How much work is this ticket?"
+    #   jev_question_type: "score"
+    #   jev_levels:        ["trivial", "small change", "substantial"]
+
+  - id: code
+    step: do_attempt_fix
+    profiles: [example-coder]
+    retry_on: [parse_miss, infra_failure]
+    max_attempts: 3
+    timeout: 900
+
+  - id: validate
+    step: do_validate_fix
+    profiles: [example-validator]
+    retry_on: [infra_failure]
+    max_attempts: 2
+    timeout: 600
+
+  - id: pr
+    step: do_create_pr
+    profiles: []
+    defer: true       # operator reviews before pushing
+    max_attempts: 3
+    retry_on: [failed]
+
+  - id: skip_trivial
+    step: do_halt
+    profiles: []
+
+edges:
+  - {source: fetch, target: triage}
+
+  # Trivial — hand to human, skip the pipeline.
+  - {source: triage, target: skip_trivial, condition: low}
+
+  # Small + substantial — run the pipeline.
+  - {source: triage, target: code, condition: medium}
+  - {source: triage, target: code, condition: high}
+
+  # Validator rejected → halt; don't open a PR on rejected code.
+  - {source: code, target: validate}
+  - {source: validate, target: pr, condition: success}
+  - {source: validate, target: skip_trivial, condition: rejected}

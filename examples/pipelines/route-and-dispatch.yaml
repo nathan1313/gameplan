@@ -1,0 +1,93 @@
+# route-and-dispatch — Jev choice routing + per-team pipelines
+#
+# A ticket arrives. Jev picks which team should handle it. Each team
+# has its own coder profile (different model, different prompt). Each
+# team's ticket goes through the same code → validate → pr flow.
+#
+# This is the canonical Jev `choice` use case: routing on a small
+# closed enum with calibrated probabilities. The DAG branches on the
+# chosen option id directly.
+#
+# Setup: your plan-seeded state should include the Jev question:
+#   jev_question_type: choice
+#   jev_instructions: "Which team should handle this ticket?"
+#   jev_criteria:
+#     billing:  "Payments, invoices, refunds, subscription changes"
+#     tech:     "Bugs, outages, integrations, performance"
+#     sales:    "Pricing questions, upgrades, new accounts"
+#   jev_state: <ticket body>
+#
+# Jev returns {choice: "billing"} with probability distribution across
+# all three. Outcome is the chosen option id, so the DAG branches on
+# the id string ("billing", "tech", "sales", "other").
+
+name: route-and-dispatch
+description: |
+  Use when: you want incoming tickets routed to specialist coders
+  by team/domain. Jev picks the team (noul/choice/score), the
+  DAG branches on the chosen option.
+
+  Note: this plan does NOT include a final validator/PR step per
+  team — extend it with the same code→validate→pr flow as
+  self-merge.yaml if you want auto-merge per team.
+
+steps:
+  - id: fetch
+    step: fetch_issue
+    profiles: []
+    max_attempts: 2
+
+  - id: route
+    step: do_jev_classify
+    profiles: []
+    retry_on: [infra_failure]
+    # State for this step is set by the operator's run wrapper or
+    # in the plan's `state:` section if the runner supports it.
+    # Defaults below are sensible if no per-plan state is provided:
+    #   jev_question_id: "main"
+    #   jev_model: "jev-latest"
+    #   jev_threshold: 0.5  (used for noul only; choice ignores it)
+
+  # Per-team coder steps. Each uses a different profile so the
+  # coder prompt + model can be tuned to the team's domain.
+  - id: handle_billing
+    step: do_attempt_fix
+    profiles: [billing-coder]
+    retry_on: [parse_miss, infra_failure]
+    max_attempts: 3
+    timeout: 900
+
+  - id: handle_tech
+    step: do_attempt_fix
+    profiles: [tech-coder]
+    retry_on: [parse_miss, infra_failure]
+    max_attempts: 3
+    timeout: 900
+
+  - id: handle_sales
+    step: do_attempt_fix
+    profiles: [sales-coder]
+    retry_on: [parse_miss, infra_failure]
+    max_attempts: 3
+    timeout: 900
+
+  # Routing fallbacks: unclear → human triage; Jev infra-failure
+  # → also human (so we don't lose tickets silently).
+  - id: human_handoff
+    step: do_halt
+    profiles: []
+
+edges:
+  - {source: fetch, target: route}
+
+  # Choice outcomes — Jev's chosen option id IS the edge condition.
+  # These edge conditions must match the jev_criteria keys exactly.
+  - {source: route, target: handle_billing, condition: billing}
+  - {source: route, target: handle_tech, condition: tech}
+  - {source: route, target: handle_sales, condition: sales}
+
+  # "other" or any choice Jev returned that we don't have a handler
+  # for → human triage. Also covers infra-failure (the Jev call
+  # itself failed — we don't want to silently misroute).
+  - {source: route, target: human_handoff, condition: other}
+  - {source: route, target: human_handoff, condition: infra-failure}

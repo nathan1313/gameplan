@@ -1,0 +1,48 @@
+# ask-and-proceed — pause for an operator decision mid-plan
+#
+# Use when: the validator is uncertain and you want a human to
+# pick which path to take without bailing out of the plan.
+# Posts the question to the issue, polls for the reply, and
+# routes on the chosen option.
+#
+# The plan halts (needs_human) if no reply within 24h, so the
+# run history surfaces the unanswered question for review.
+name: ask-and-proceed
+description: |
+  Mid-plan decision gate. Posts a 2-option question to the issue,
+  waits up to 24h for the operator to reply, and routes on the
+  choice. The validator's uncertainty is surfaced rather than
+  silently picking.
+
+steps:
+  - id: fetch
+    step: fetch_issue
+    profiles: []
+
+  - id: code
+    step: do_attempt_fix
+    profiles: [example-coder]
+
+  - id: ask
+    step: do_wait_for_human
+    profiles: []
+    state.wait_for_human_project: example/project
+    state.wait_for_human_ticket_id: <from-fetch>
+    state.wait_for_human_question: |
+      Which approach should I take?
+    state.wait_for_human_options:
+      - "Refactor the existing handler"
+      - "Add a new handler alongside"
+    state.wait_for_human_timeout_seconds: 86400
+
+  - id: refactor_path
+    step: do_attempt_fix
+    profiles: [example-coder]
+    # Re-run coder with reframe guidance based on the chosen option
+
+edges:
+  - source: code
+    target: ask
+  - source: ask
+    target: refactor_path
+    condition: success

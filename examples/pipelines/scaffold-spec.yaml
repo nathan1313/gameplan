@@ -1,0 +1,40 @@
+# scaffold-spec — create a new OpenSpec change from a plan
+#
+# Use when: an operator wants to write a spec change from the
+# command line. do_openspec_new scaffolds the change folder
+# (openspec/changes/<name>/) with the right Markdown template
+# pre-filled. do_openspec_read then validates it after the
+# scaffolding pass.
+#
+# Demonstrates the new+read pair: new scaffolds, read validates.
+name: scaffold-spec
+description: |
+  Scaffold an OpenSpec change from a state-driven spec,
+  then read it back to verify the structure. Pair this with
+  do_attempt_fix if you want the model to draft the requirements
+  before scaffolding.
+
+steps:
+  - id: scaffold
+    step: do_openspec_new
+    profiles: []
+    state.openspec_new_name: add-xyz
+    state.openspec_new_title: Add XYZ capability
+    state.openspec_new_requirements:
+      - "When user invokes `xyz foo`, system responds with bar."
+      - "Given no input, system defaults to baz."
+
+  - id: validate
+    step: do_openspec_read
+    profiles: []
+    state.openspec_read_name: add-xyz
+
+  - id: halt
+    step: do_halt
+    profiles: []
+    state.halt_reason: scaffolding-only
+
+edges:
+  - source: scaffold
+    target: validate
+    condition: success

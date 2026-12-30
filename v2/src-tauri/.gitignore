@@ -1,0 +1,12 @@
+# Rust build artifacts
+/target/
+
+# Tauri-generated files
+/gen/
+
+# Node/pnpm build artifacts
+node_modules/
+dist/
+
+# OS junk
+.DS_Store
