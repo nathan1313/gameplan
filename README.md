@@ -10,6 +10,18 @@ See [SPEC.md](SPEC.md) for the architecture and [INSTALL.md](INSTALL.md) for ins
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    GH["GitHub Issues"] --> CLI["Python CLI & DAG Runner (src/gameplan)"]
+    YAML["Plans & Model Profiles (~/.gameplan/*.yaml)"] --> CLI
+    CLI --> WT["Isolated Git Worktrees"]
+    CLI --> HIVE["Steps, MoA & Hive Delegation"]
+    HIVE --> LLM["Swappable Model Providers"]
+    CLI --> DB[("SQLite WAL State & Cost Ledger")]
+    DB <--> GUI["Tauri v2 Rust + React DAG Editor (v2/)"]
+    YAML <--> GUI
+```
+
 - **CLI & DAG Runner (`src/gameplan/`)** — Python 3.11+ executor with git worktree isolation, per-ticket lockfiles, SQLite WAL run history and cost ledger, Mixture-of-Agents (MoA) and Hive profiles, conditional DAG routing, bounded cycles, batch dispatch, and 25+ built-in steps.
 - **Desktop GUI (`v2/`)** — Tauri v2 (Rust) + React + TypeScript + React Flow desktop app sharing the same `~/.gameplan/` YAML config and SQLite state DB as the CLI.
 - **Reference Pipelines (`examples/pipelines/`)** — 24 runnable YAML pipeline templates covering risk-graded triage, test-gated merges, breaking-change guards, sibling overlap gates, cross-repo diff porting, and bounded self-healing loops.
